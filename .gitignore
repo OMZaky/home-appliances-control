@@ -1,0 +1,25 @@
+# keep local docs private and out of git
+docs/
+
+# iar embedded workbench build and user files
+firmware/Debug/
+firmware/Release/
+firmware/settings/
+firmware/*.dep
+firmware/Backup*
+
+# flutter and android build outputs
+mobile_app/.dart_tool/
+mobile_app/.flutter-plugins
+mobile_app/.flutter-plugins-dependencies
+mobile_app/build/
+mobile_app/android/.gradle/
+mobile_app/android/app/build/
+mobile_app/android/captures/
+mobile_app/android/local.properties
+mobile_app/android/.idea/
+*.iml
+
+# os / editor noise
+.DS_Store
+Thumbs.db

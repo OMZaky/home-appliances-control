@@ -1,0 +1,131 @@
+// register definitions for tm4c123gh6pm
+#ifndef TM4C123GH6PM_H_
+#define TM4C123GH6PM_H_
+
+#include <stdint.h>
+
+#define REG32(addr)             (*((volatile uint32_t *)(addr)))
+
+// system control clocks
+#define SYSCTL_RCGCGPIO_R       REG32(0x400FE608UL)
+#define SYSCTL_RCGCUART_R       REG32(0x400FE618UL)
+#define SYSCTL_RCGCADC_R        REG32(0x400FE638UL)
+
+// gpio port a registers
+#define GPIO_PORTA_DATA_R       REG32(0x400043FCUL)
+#define GPIO_PORTA_DIR_R        REG32(0x40004400UL)
+#define GPIO_PORTA_IS_R         REG32(0x40004404UL)
+#define GPIO_PORTA_IBE_R        REG32(0x40004408UL)
+#define GPIO_PORTA_IEV_R        REG32(0x4000440CUL)
+#define GPIO_PORTA_IM_R         REG32(0x40004410UL)
+#define GPIO_PORTA_RIS_R        REG32(0x40004414UL)
+#define GPIO_PORTA_MIS_R        REG32(0x40004418UL)
+#define GPIO_PORTA_ICR_R        REG32(0x4000441CUL)
+#define GPIO_PORTA_AFSEL_R      REG32(0x40004420UL)
+#define GPIO_PORTA_PUR_R        REG32(0x40004510UL)
+#define GPIO_PORTA_PDR_R        REG32(0x40004514UL)
+#define GPIO_PORTA_DEN_R        REG32(0x4000451CUL)
+#define GPIO_PORTA_LOCK_R       REG32(0x40004520UL)
+#define GPIO_PORTA_CR_R         REG32(0x40004524UL)
+#define GPIO_PORTA_AMSEL_R      REG32(0x40004528UL)
+#define GPIO_PORTA_PCTL_R       REG32(0x4000452CUL)
+
+// gpio port b registers
+#define GPIO_PORTB_DATA_R       REG32(0x400053FCUL)
+#define GPIO_PORTB_DIR_R        REG32(0x40005400UL)
+#define GPIO_PORTB_AFSEL_R      REG32(0x40005420UL)
+#define GPIO_PORTB_PUR_R        REG32(0x40005510UL)
+#define GPIO_PORTB_PDR_R        REG32(0x40005514UL)
+#define GPIO_PORTB_DEN_R        REG32(0x4000551CUL)
+#define GPIO_PORTB_LOCK_R       REG32(0x40005520UL)
+#define GPIO_PORTB_CR_R         REG32(0x40005524UL)
+#define GPIO_PORTB_AMSEL_R      REG32(0x40005528UL)
+#define GPIO_PORTB_PCTL_R       REG32(0x4000552CUL)
+
+// gpio port c registers
+#define GPIO_PORTC_DATA_R       REG32(0x400063FCUL)
+#define GPIO_PORTC_DIR_R        REG32(0x40006400UL)
+#define GPIO_PORTC_AFSEL_R      REG32(0x40006420UL)
+#define GPIO_PORTC_PUR_R        REG32(0x40006510UL)
+#define GPIO_PORTC_PDR_R        REG32(0x40006514UL)
+#define GPIO_PORTC_DEN_R        REG32(0x4000651CUL)
+#define GPIO_PORTC_LOCK_R       REG32(0x40006520UL)
+#define GPIO_PORTC_CR_R         REG32(0x40006524UL)
+#define GPIO_PORTC_AMSEL_R      REG32(0x40006528UL)
+#define GPIO_PORTC_PCTL_R       REG32(0x4000652CUL)
+
+// gpio port d registers
+#define GPIO_PORTD_DATA_R       REG32(0x400073FCUL)
+#define GPIO_PORTD_DIR_R        REG32(0x40007400UL)
+#define GPIO_PORTD_AFSEL_R      REG32(0x40007420UL)
+#define GPIO_PORTD_PUR_R        REG32(0x40007510UL)
+#define GPIO_PORTD_PDR_R        REG32(0x40007514UL)
+#define GPIO_PORTD_DEN_R        REG32(0x4000751CUL)
+#define GPIO_PORTD_LOCK_R       REG32(0x40007520UL)
+#define GPIO_PORTD_CR_R         REG32(0x40007524UL)
+#define GPIO_PORTD_AMSEL_R      REG32(0x40007528UL)
+#define GPIO_PORTD_PCTL_R       REG32(0x4000752CUL)
+
+// gpio port e registers
+#define GPIO_PORTE_DATA_R       REG32(0x400243FCUL)
+#define GPIO_PORTE_DIR_R        REG32(0x40024400UL)
+#define GPIO_PORTE_AFSEL_R      REG32(0x40024420UL)
+#define GPIO_PORTE_PUR_R        REG32(0x40024510UL)
+#define GPIO_PORTE_PDR_R        REG32(0x40024514UL)
+#define GPIO_PORTE_DEN_R        REG32(0x4002451CUL)
+#define GPIO_PORTE_LOCK_R       REG32(0x40024520UL)
+#define GPIO_PORTE_CR_R         REG32(0x40024524UL)
+#define GPIO_PORTE_AMSEL_R      REG32(0x40024528UL)
+#define GPIO_PORTE_PCTL_R       REG32(0x4002452CUL)
+
+// gpio port f registers
+#define GPIO_PORTF_DATA_R       REG32(0x400253FCUL)
+#define GPIO_PORTF_DIR_R        REG32(0x40025400UL)
+#define GPIO_PORTF_AFSEL_R      REG32(0x40025420UL)
+#define GPIO_PORTF_PUR_R        REG32(0x40025510UL)
+#define GPIO_PORTF_PDR_R        REG32(0x40025514UL)
+#define GPIO_PORTF_DEN_R        REG32(0x4002551CUL)
+#define GPIO_PORTF_LOCK_R       REG32(0x40025520UL)
+#define GPIO_PORTF_CR_R         REG32(0x40025524UL)
+#define GPIO_PORTF_AMSEL_R      REG32(0x40025528UL)
+#define GPIO_PORTF_PCTL_R       REG32(0x4002552CUL)
+
+// uart1 registers
+#define UART1_DR_R              REG32(0x4000D000UL)
+#define UART1_FR_R              REG32(0x4000D018UL)
+#define UART1_IBRD_R            REG32(0x4000D024UL)
+#define UART1_FBRD_R            REG32(0x4000D028UL)
+#define UART1_LCRH_R            REG32(0x4000D02CUL)
+#define UART1_CTL_R             REG32(0x4000D030UL)
+#define UART1_IM_R              REG32(0x4000D038UL)
+#define UART1_ICR_R             REG32(0x4000D044UL)
+
+#define UART_FR_TXFF            0x00000020UL
+#define UART_FR_RXFE            0x00000010UL
+#define UART_LCRH_WLEN_8        0x00000060UL
+#define UART_CTL_UARTEN         0x00000001UL
+#define UART_CTL_TXE            0x00000100UL
+#define UART_CTL_RXE            0x00000200UL
+#define UART_IM_RXIM            0x00000010UL
+#define UART_ICR_RXIC           0x00000010UL
+
+// adc0 sequencer 3 registers
+#define ADC0_ACTSS_R            REG32(0x40038000UL)
+#define ADC0_RIS_R              REG32(0x40038004UL)
+#define ADC0_ISC_R              REG32(0x4003800CUL)
+#define ADC0_EMUX_R             REG32(0x40038014UL)
+#define ADC0_PSSI_R             REG32(0x40038028UL)
+#define ADC0_SAC_R              REG32(0x40038030UL)
+#define ADC0_CTL_R              REG32(0x40038038UL)
+#define ADC0_SSMUX3_R           REG32(0x400380A0UL)
+#define ADC0_SSCTL3_R           REG32(0x400380A4UL)
+#define ADC0_SSFIFO3_R          REG32(0x400380A8UL)
+
+// systick and nvic registers
+#define NVIC_ST_CTRL_R          REG32(0xE000E010UL)
+#define NVIC_ST_RELOAD_R        REG32(0xE000E014UL)
+#define NVIC_ST_CURRENT_R       REG32(0xE000E018UL)
+#define NVIC_EN0_R              REG32(0xE000E100UL)
+#define NVIC_CPAC_R             REG32(0xE000ED88UL)
+
+#endif
