@@ -117,17 +117,19 @@ firmware/
 
 ```text
 mobile_app/lib/
-├── main.dart            # app shell and bottom navigation (home / terminal)
-├── bt_controller.dart   # bluetooth classic spp connection, protocol parser, door log storage
-├── home_screen.dart     # dashboard: connect, alarm banner, temp, lamp, plug, door, limit, log
-└── terminal_screen.dart # raw ascii console with quick commands and \n / \r\n toggle
+├── main.dart            # light/dark material 3 app shell and 4-tab navigation
+├── app_log.dart         # event log model and categories (door, lamp, plug, alarm, system)
+├── bt_controller.dart   # bluetooth classic spp, optimistic relay switching, logs, settings
+├── home_screen.dart     # animated dashboard: connect, alert, temp, lamp, plug, door, limit
+├── logs_screen.dart     # dedicated event log page with category filter chips
+├── terminal_screen.dart # raw ascii console with quick commands and \n / \r\n toggle
+└── settings_screen.dart # demo mode, dark mode, °c/°f unit, haptics, auto-sync, pin map
 ```
 
 ### Features
-- Connects to paired **HC-05** over Classic Bluetooth SPP (automatically requests `STATUS?` on connect).
-- Displays **Waiting...** on Lamp/Plug cards until `ACK:LAMP:...` / `ACK:PLUG:...` arrives.
-- Persists timestamped door events locally using `shared_preferences`.
-- Includes **Demo Mode** on the Home tab so the entire UI and protocol flow can be tested without hardware.
+- **Instant Relay Switching:** Optimistic UI updates with haptic feedback, stale-ACK protection, and automatic `STATUS?` resync if an ACK is missed — no sluggish or lagging toggles.
+- **Filterable Event Logs:** Dedicated **Logs** tab recording timestamped Door (`OPEN`/`CLOSED`), Lamp, Plug, Alarm, and System events persisted locally via `shared_preferences`, with filter chips for each category.
+- **Settings & Demo Mode:** Dedicated **Settings** tab with **Demo Mode** (including Door toggle and Heat Spike test buttons), Dark Mode, `°C`/`°F` display toggle, Haptics, Auto-sync `STATUS?`, `CRLF` toggle, and TM4C123 pin map reference.
 
 ### Build & Run
 ```bash
