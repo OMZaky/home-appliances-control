@@ -7,6 +7,9 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_log.dart';
 
+// automation mode when temperature crosses above the limit
+enum TempAutoRule { none, autoCool, safetyCut }
+
 class TerminalLine {
   final String text;
   final bool isOutgoing;
@@ -20,8 +23,8 @@ class BtController extends ChangeNotifier {
   static const String _darkKey = 'set_dark_mode';
   static const String _fahrKey = 'set_fahrenheit';
   static const String _hapticKey = 'set_haptics';
-  static const String _autoStatusKey = 'set_auto_status';
   static const String _crlfKey = 'set_crlf';
+  static const String _ruleKey = 'set_temp_auto_rule';
 
   final FlutterBlueClassic _bt = FlutterBlueClassic();
   BluetoothConnection? _conn;
@@ -30,6 +33,7 @@ class BtController extends ChangeNotifier {
   Timer? _ageTimer;
   Timer? _lampAckTimer;
   Timer? _plugAckTimer;
+  Timer? _limitTimer;
 
   bool connected = false;
   bool connecting = false;
@@ -45,28 +49,65 @@ class BtController extends ChangeNotifier {
 
   String doorState = 'UNKNOWN';
   double? tempC;
+  final List<double> tempHistory = [];
   DateTime? lastTempAt;
   int tempLimit = 30;
   bool alarmOn = false;
+  TempAutoRule tempAutoRule = TempAutoRule.none;
+  bool _autoCoolActive = false;
+
+  bool get autoCoolActive => _autoCoolActive;
+
+  int? lampTimerSecs;
+  int? plugTimerSecs;
 
   // user settings persisted locally
   bool darkMode = false;
   bool useFahrenheit = false;
   bool hapticsEnabled = true;
-  bool autoStatusOnConnect = true;
   bool useCrLf = false;
 
   final List<AppLogEntry> logs = [];
   final List<TerminalLine> terminalLines = [];
   String _rxBuffer = '';
   double _demoTemp = 26.4;
+  bool _demoRising = true;
+  bool _demoLamp = false;
+  bool _demoPlug = false;
+  String _demoDoor = 'CLOSED';
   bool _disposed = false;
 
   BtController() {
     _loadSavedData();
     _ageTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (lastTempAt != null && !_disposed) {
-        notifyListeners();
+      if (_disposed) return;
+      bool changed = lastTempAt != null;
+
+      // tick down active auto-off timers
+      if (connected && lampTimerSecs != null) {
+        if (lampTimerSecs! <= 1) {
+          lampTimerSecs = null;
+          setLamp(false);
+          _addLog(LogCategory.lamp, 'Lamp auto-off finished', 'Timer reached 00:00');
+        } else {
+          lampTimerSecs = lampTimerSecs! - 1;
+        }
+        changed = true;
+      }
+
+      if (connected && plugTimerSecs != null) {
+        if (plugTimerSecs! <= 1) {
+          plugTimerSecs = null;
+          setPlug(false);
+          _addLog(LogCategory.plug, 'Plug auto-off finished', 'Timer reached 00:00');
+        } else {
+          plugTimerSecs = plugTimerSecs! - 1;
+        }
+        changed = true;
+      }
+
+      if (changed) {
+        _safeNotify();
       }
     });
   }
@@ -88,6 +129,38 @@ class BtController extends ChangeNotifier {
 
   String get tempUnit => useFahrenheit ? '°F' : '°C';
 
+  String formatCountdown(int seconds) {
+    final mins = (seconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (seconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
+  String formatTempShort(double c) {
+    if (useFahrenheit) {
+      final f = (c * 9.0 / 5.0) + 32.0;
+      return '${f.toStringAsFixed(1)}°';
+    }
+    return '${c.toStringAsFixed(1)}°';
+  }
+
+  // formats stored timestamp as today or month day with 12-hour clock
+  String formatNiceTime(String raw, {bool withSeconds = false}) {
+    final dt = DateTime.tryParse(raw.replaceFirst(' ', 'T'));
+    if (dt == null) return raw;
+
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final now = DateTime.now();
+    final sameDay = dt.year == now.year && dt.month == now.month && dt.day == now.day;
+    final datePart = sameDay ? 'Today' : '${months[dt.month - 1]} ${dt.day}';
+
+    final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final min = dt.minute.toString().padLeft(2, '0');
+    final sec = dt.second.toString().padLeft(2, '0');
+    final amPm = dt.hour >= 12 ? 'PM' : 'AM';
+    final timePart = withSeconds ? '$hour12:$min:$sec $amPm' : '$hour12:$min $amPm';
+    return '$datePart · $timePart';
+  }
+
   String? get lastDoorTime {
     for (final entry in logs) {
       if (entry.category == LogCategory.door) {
@@ -96,6 +169,8 @@ class BtController extends ChangeNotifier {
     }
     return null;
   }
+
+  String? get lastDoorTimeNice => lastDoorTime == null ? null : formatNiceTime(lastDoorTime!);
 
   List<AppLogEntry> filteredLogs(LogCategory? category) {
     if (category == null) return List.unmodifiable(logs);
@@ -160,13 +235,11 @@ class BtController extends ChangeNotifier {
       );
 
       _safeNotify();
-      if (autoStatusOnConnect) {
-        Future.delayed(const Duration(milliseconds: 200), () {
-          if (connected && !demoMode) {
-            sendLine('STATUS?');
-          }
-        });
-      }
+      Future.delayed(const Duration(milliseconds: 200), () {
+        if (connected && !demoMode) {
+          sendLine('STATUS?');
+        }
+      });
       return null;
     } catch (e) {
       connecting = false;
@@ -177,8 +250,10 @@ class BtController extends ChangeNotifier {
     }
   }
 
-  void toggleDemoMode(bool enable) {
-    disconnect(quiet: true);
+  Future<void> toggleDemoMode(bool enable) async {
+    await disconnect(quiet: true);
+    if (_disposed) return;
+
     if (!enable) {
       _addLog(LogCategory.system, 'Demo mode off', 'Switched to live Bluetooth');
       _safeNotify();
@@ -188,32 +263,31 @@ class BtController extends ChangeNotifier {
     demoMode = true;
     connected = true;
     deviceName = 'Demo Board';
-    tempC = _demoTemp;
-    lastTempAt = DateTime.now();
-    doorState = 'CLOSED';
-    alarmOn = _demoTemp > tempLimit;
+    _demoTemp = 26.4;
+    tempHistory.clear();
+    _demoRising = true;
+    _demoLamp = false;
+    _demoPlug = false;
+    _demoDoor = 'CLOSED';
     _addTerminal('connected to demo simulator', false);
     _addLog(LogCategory.system, 'Demo mode on', 'Simulated board active');
+
+    // load initial state through the normal protocol
+    sendLine('STATUS?');
     _safeNotify();
 
-    // simulate 1-second lm35 readings
+    // simulate 1-second lm35 sweep
     _demoTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!demoMode) return;
-      _demoTemp += 0.2;
-      if (_demoTemp > 33.0) _demoTemp = 25.0;
+      if (_demoRising) {
+        _demoTemp += 0.6;
+        if (_demoTemp >= 33.0) _demoRising = false;
+      } else {
+        _demoTemp -= 0.6;
+        if (_demoTemp <= 25.0) _demoRising = true;
+      }
       handleIncomingLine('TEMP:${_demoTemp.toStringAsFixed(1)}');
     });
-  }
-
-  void toggleDemoDoor() {
-    if (!demoMode) return;
-    handleIncomingLine(doorState == 'OPEN' ? 'DOOR:CLOSED' : 'DOOR:OPEN');
-  }
-
-  void triggerDemoHeatSpike() {
-    if (!demoMode) return;
-    _demoTemp = tempLimit + 2.5;
-    handleIncomingLine('TEMP:${_demoTemp.toStringAsFixed(1)}');
   }
 
   Future<void> disconnect({bool quiet = false}) async {
@@ -225,6 +299,7 @@ class BtController extends ChangeNotifier {
     _lampAckTimer?.cancel();
     _plugAckTimer?.cancel();
     demoMode = false;
+    _autoCoolActive = false;
 
     await _rxSub?.cancel();
     _rxSub = null;
@@ -236,6 +311,9 @@ class BtController extends ChangeNotifier {
     deviceName = '';
     lampSyncing = false;
     plugSyncing = false;
+    lampTimerSecs = null;
+    plugTimerSecs = null;
+    tempHistory.clear();
 
     if (!quiet && wasConnected) {
       _addLog(LogCategory.system, 'Disconnected', prevName);
@@ -268,11 +346,12 @@ class BtController extends ChangeNotifier {
     _buzz();
     lampOn = on;
     _lampTarget = on;
+    if (!on) lampTimerSecs = null;
+    _lampAckTimer?.cancel();
     lampSyncing = true;
     _addLog(LogCategory.lamp, on ? 'Lamp turned ON' : 'Lamp turned OFF', 'Sent LAMP:${on ? 1 : 0}');
     _safeNotify();
 
-    _lampAckTimer?.cancel();
     _lampAckTimer = Timer(const Duration(milliseconds: 1500), () {
       if (lampSyncing && !_disposed) {
         lampSyncing = false;
@@ -280,7 +359,6 @@ class BtController extends ChangeNotifier {
         _safeNotify();
       }
     });
-
     sendLine(on ? 'LAMP:1' : 'LAMP:0');
   }
 
@@ -290,11 +368,15 @@ class BtController extends ChangeNotifier {
     _buzz();
     plugOn = on;
     _plugTarget = on;
+    if (!on) {
+      plugTimerSecs = null;
+      _autoCoolActive = false;
+    }
+    _plugAckTimer?.cancel();
     plugSyncing = true;
     _addLog(LogCategory.plug, on ? 'Plug turned ON' : 'Plug turned OFF', 'Sent PLUG:${on ? 1 : 0}');
     _safeNotify();
 
-    _plugAckTimer?.cancel();
     _plugAckTimer = Timer(const Duration(milliseconds: 1500), () {
       if (plugSyncing && !_disposed) {
         plugSyncing = false;
@@ -302,12 +384,70 @@ class BtController extends ChangeNotifier {
         _safeNotify();
       }
     });
-
     sendLine(on ? 'PLUG:1' : 'PLUG:0');
+  }
+
+  void startLampTimer(int seconds) {
+    if (!connected || seconds <= 0) return;
+    if (!lampOn) setLamp(true);
+    lampTimerSecs = seconds;
+    _addLog(LogCategory.lamp, 'Lamp timer started', 'Auto-off in ${formatCountdown(seconds)}');
+    _safeNotify();
+  }
+
+  void cancelLampTimer() {
+    if (lampTimerSecs == null) return;
+    lampTimerSecs = null;
+    _addLog(LogCategory.lamp, 'Lamp timer cancelled', 'Manual control kept');
+    _safeNotify();
+  }
+
+  void startPlugTimer(int seconds) {
+    if (!connected || seconds <= 0) return;
+    if (!plugOn) setPlug(true);
+    plugTimerSecs = seconds;
+    _addLog(LogCategory.plug, 'Plug timer started', 'Auto-off in ${formatCountdown(seconds)}');
+    _safeNotify();
+  }
+
+  void cancelPlugTimer() {
+    if (plugTimerSecs == null) return;
+    plugTimerSecs = null;
+    _addLog(LogCategory.plug, 'Plug timer cancelled', 'Manual control kept');
+    _safeNotify();
+  }
+
+  // toggles door state when connected or in demo mode
+  void setDoor(bool open) {
+    if (!connected) return;
+    _buzz();
+    final nextDoor = open ? 'OPEN' : 'CLOSED';
+    _demoDoor = nextDoor;
+    if (demoMode) {
+      handleIncomingLine('DOOR:$nextDoor');
+    } else {
+      doorState = nextDoor;
+      _addLog(
+        LogCategory.door,
+        open ? 'Door opened' : 'Door closed',
+        'Toggled on app',
+      );
+      _safeNotify();
+    }
+  }
+
+  void toggleDoor() {
+    setDoor(doorState != 'OPEN');
   }
 
   void changeLimitStep(int delta) {
     setLimitDraft(tempLimit + delta);
+    _limitTimer?.cancel();
+    _limitTimer = Timer(const Duration(milliseconds: 300), () {
+      if (!_disposed) {
+        sendLimit();
+      }
+    });
   }
 
   void setLimitDraft(int value) {
@@ -315,6 +455,12 @@ class BtController extends ChangeNotifier {
     if (clamped == tempLimit) return;
     tempLimit = clamped;
     _safeNotify();
+  }
+
+  void commitLimit(int value) {
+    _limitTimer?.cancel();
+    setLimitDraft(value);
+    sendLimit();
   }
 
   void sendLimit() {
@@ -360,13 +506,6 @@ class BtController extends ChangeNotifier {
     await prefs.setBool(_hapticKey, value);
   }
 
-  Future<void> setAutoStatusOnConnect(bool value) async {
-    autoStatusOnConnect = value;
-    _safeNotify();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_autoStatusKey, value);
-  }
-
   Future<void> setUseCrLf(bool value) async {
     useCrLf = value;
     _safeNotify();
@@ -374,21 +513,30 @@ class BtController extends ChangeNotifier {
     await prefs.setBool(_crlfKey, value);
   }
 
-  Future<void> resetSettings() async {
-    darkMode = false;
-    useFahrenheit = false;
-    hapticsEnabled = true;
-    autoStatusOnConnect = true;
-    useCrLf = false;
-    _addLog(LogCategory.system, 'Settings reset', 'Restored defaults');
-    _safeNotify();
+  Future<void> setTempAutoRule(TempAutoRule rule) async {
+    tempAutoRule = rule;
+    if (rule != TempAutoRule.autoCool) {
+      _autoCoolActive = false;
+    }
+    final label = rule == TempAutoRule.autoCool
+        ? 'Auto-Cool'
+        : rule == TempAutoRule.safetyCut
+            ? 'Safety Cut'
+            : 'Alert Only';
+    _addLog(LogCategory.alarm, 'Overheat mode updated', label);
 
+    if (connected && alarmOn) {
+      if (rule == TempAutoRule.autoCool && !plugOn) {
+        _autoCoolActive = true;
+        setPlug(true);
+      } else if (rule == TempAutoRule.safetyCut && plugOn) {
+        setPlug(false);
+      }
+    }
+
+    _safeNotify();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_darkKey, false);
-    await prefs.setBool(_fahrKey, false);
-    await prefs.setBool(_hapticKey, true);
-    await prefs.setBool(_autoStatusKey, true);
-    await prefs.setBool(_crlfKey, false);
+    await prefs.setString(_ruleKey, rule.name);
   }
 
   void _onBytesReceived(String chunk) {
@@ -411,6 +559,10 @@ class BtController extends ChangeNotifier {
       final val = double.tryParse(line.substring(5));
       if (val != null) {
         tempC = val;
+        tempHistory.add(val);
+        if (tempHistory.length > 45) {
+          tempHistory.removeAt(0);
+        }
         lastTempAt = DateTime.now();
         if (demoMode) {
           final nextAlarm = val > tempLimit;
@@ -478,6 +630,24 @@ class BtController extends ChangeNotifier {
         active ? 'High temperature alert' : 'Temperature normal',
         active ? 'Temp $tText exceeded $tempLimit °C' : 'Temp $tText back within $tempLimit °C',
       );
+      if (connected) {
+        if (active) {
+          if (tempAutoRule == TempAutoRule.autoCool && !plugOn) {
+            _autoCoolActive = true;
+            _addLog(LogCategory.alarm, 'Auto-Cool started', 'Socket ON to cool room');
+            setPlug(true);
+          } else if (tempAutoRule == TempAutoRule.safetyCut && plugOn) {
+            _addLog(LogCategory.alarm, 'Safety cutoff triggered', 'Socket OFF on overheat');
+            setPlug(false);
+          }
+        } else if (_autoCoolActive) {
+          _autoCoolActive = false;
+          if (plugOn) {
+            _addLog(LogCategory.alarm, 'Auto-Cool finished', 'Temp normal, socket OFF');
+            setPlug(false);
+          }
+        }
+      }
     }
     alarmOn = active;
   }
@@ -487,14 +657,16 @@ class BtController extends ChangeNotifier {
     Future.delayed(const Duration(milliseconds: 25), () {
       if (!demoMode || _disposed) return;
       if (cmd == 'LAMP:1' || cmd == 'LAMP:0') {
+        _demoLamp = cmd.endsWith('1');
         handleIncomingLine('ACK:$cmd');
       } else if (cmd == 'PLUG:1' || cmd == 'PLUG:0') {
+        _demoPlug = cmd.endsWith('1');
         handleIncomingLine('ACK:$cmd');
       } else if (cmd.startsWith('LIMIT:')) {
         final v = int.tryParse(cmd.substring(6));
         if (v != null) {
           handleIncomingLine('ACK:$cmd');
-          final nextAlarm = (tempC ?? 0) > v;
+          final nextAlarm = _demoTemp > v;
           if (nextAlarm != alarmOn) {
             handleIncomingLine(nextAlarm ? 'ALARM:1' : 'ALARM:0');
           }
@@ -502,11 +674,11 @@ class BtController extends ChangeNotifier {
           handleIncomingLine('ERR:$cmd');
         }
       } else if (cmd == 'STATUS?') {
-        handleIncomingLine(lampOn ? 'LAMP:1' : 'LAMP:0');
-        handleIncomingLine(plugOn ? 'PLUG:1' : 'PLUG:0');
-        handleIncomingLine('DOOR:$doorState');
-        handleIncomingLine('TEMP:${(tempC ?? 25.0).toStringAsFixed(1)}');
-        handleIncomingLine(alarmOn ? 'ALARM:1' : 'ALARM:0');
+        handleIncomingLine(_demoLamp ? 'LAMP:1' : 'LAMP:0');
+        handleIncomingLine(_demoPlug ? 'PLUG:1' : 'PLUG:0');
+        handleIncomingLine('DOOR:$_demoDoor');
+        handleIncomingLine('TEMP:${_demoTemp.toStringAsFixed(1)}');
+        handleIncomingLine(_demoTemp > tempLimit ? 'ALARM:1' : 'ALARM:0');
       } else {
         handleIncomingLine('ERR:$cmd');
       }
@@ -555,8 +727,12 @@ class BtController extends ChangeNotifier {
     darkMode = prefs.getBool(_darkKey) ?? false;
     useFahrenheit = prefs.getBool(_fahrKey) ?? false;
     hapticsEnabled = prefs.getBool(_hapticKey) ?? true;
-    autoStatusOnConnect = prefs.getBool(_autoStatusKey) ?? true;
     useCrLf = prefs.getBool(_crlfKey) ?? false;
+    final rawRule = prefs.getString(_ruleKey) ?? TempAutoRule.none.name;
+    tempAutoRule = TempAutoRule.values.firstWhere(
+      (e) => e.name == rawRule,
+      orElse: () => TempAutoRule.none,
+    );
 
     final raw = prefs.getString(_logKey);
     if (raw != null) {
@@ -588,6 +764,7 @@ class BtController extends ChangeNotifier {
     _ageTimer?.cancel();
     _lampAckTimer?.cancel();
     _plugAckTimer?.cancel();
+    _limitTimer?.cancel();
     _rxSub?.cancel();
     _conn?.close();
     super.dispose();

@@ -158,7 +158,7 @@ class _LogsScreenState extends State<LogsScreen> {
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                         ),
                         subtitle: Text(
-                          '${entry.detail}\n${entry.time}',
+                          '${entry.detail}\n${widget.ctrl.formatNiceTime(entry.time, withSeconds: true)}',
                           style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                         ),
                         isThreeLine: true,

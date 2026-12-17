@@ -8,10 +8,11 @@ import 'package:home_appliances_app/main.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('optimistic lamp and plug switching ignores stale ack', () {
+  test('optimistic lamp and plug switching ignores stale ack', () async {
     SharedPreferences.setMockInitialValues({});
     final ctrl = BtController();
-    ctrl.toggleDemoMode(true);
+    await ctrl.toggleDemoMode(true);
+    expect(ctrl.connected, true);
 
     // tap lamp on then immediately off before first ack returns
     ctrl.setLamp(true);
@@ -40,21 +41,61 @@ void main() {
     ctrl.dispose();
   });
 
-  test('logs record every category and filter properly', () {
+  test('overheat auto-cool and safety cut rules control plug', () async {
     SharedPreferences.setMockInitialValues({});
     final ctrl = BtController();
-    ctrl.toggleDemoMode(true);
+    await ctrl.toggleDemoMode(true);
+
+    // auto-cool turns plug on when alarm triggers and off when normal
+    await ctrl.setTempAutoRule(TempAutoRule.autoCool);
+    ctrl.handleIncomingLine('ALARM:1');
+    expect(ctrl.plugOn, true);
+    expect(ctrl.autoCoolActive, true);
+
+    ctrl.handleIncomingLine('ALARM:0');
+    expect(ctrl.plugOn, false);
+    expect(ctrl.autoCoolActive, false);
+
+    // safety cut turns plug off when alarm triggers
+    ctrl.setPlug(true);
+    await ctrl.setTempAutoRule(TempAutoRule.safetyCut);
+    ctrl.handleIncomingLine('ALARM:1');
+    expect(ctrl.plugOn, false);
+
+    ctrl.dispose();
+  });
+
+  test('auto-off timer starts lamp and cancels on manual off', () async {
+    SharedPreferences.setMockInitialValues({});
+    final ctrl = BtController();
+    await ctrl.toggleDemoMode(true);
+
+    ctrl.startLampTimer(10);
+    expect(ctrl.lampOn, true);
+    expect(ctrl.lampTimerSecs, 10);
+
+    ctrl.setLamp(false);
+    expect(ctrl.lampTimerSecs, null);
+
+    ctrl.dispose();
+  });
+
+  test('logs record every category and filter properly', () async {
+    SharedPreferences.setMockInitialValues({});
+    final ctrl = BtController();
+    await ctrl.toggleDemoMode(true);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
 
     ctrl.setLamp(true);
     ctrl.setPlug(true);
     ctrl.handleIncomingLine('DOOR:OPEN');
     ctrl.handleIncomingLine('ALARM:1');
 
-    expect(ctrl.countFor(LogCategory.door), 1);
+    expect(ctrl.countFor(LogCategory.door), 2);
     expect(ctrl.countFor(LogCategory.lamp), 1);
     expect(ctrl.countFor(LogCategory.plug), 1);
     expect(ctrl.countFor(LogCategory.alarm), 1);
-    expect(ctrl.countFor(LogCategory.system), 1);
+    expect(ctrl.countFor(LogCategory.system), 2);
     expect(ctrl.filteredLogs(LogCategory.door).first.title, 'Door opened');
 
     ctrl.dispose();
@@ -82,6 +123,7 @@ void main() {
 
     expect(find.text('Home Appliances'), findsOneWidget);
     expect(find.text('Room Temperature'), findsOneWidget);
+    expect(find.text('Live Temperature Graph'), findsOneWidget);
 
     await tester.tap(find.text('Logs'));
     await tester.pumpAndSettle();
@@ -93,7 +135,7 @@ void main() {
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Demo Mode (no hardware)'), findsOneWidget);
+    expect(find.text('Demo Mode'), findsOneWidget);
     expect(find.byType(Switch), findsWidgets);
   });
 }

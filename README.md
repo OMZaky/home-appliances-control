@@ -119,25 +119,29 @@ firmware/
 mobile_app/lib/
 ├── main.dart            # light/dark material 3 app shell and 4-tab navigation
 ├── app_log.dart         # event log model and categories (door, lamp, plug, alarm, system)
-├── bt_controller.dart   # bluetooth classic spp, optimistic relay switching, logs, settings
-├── home_screen.dart     # animated dashboard: connect, alert, temp, lamp, plug, door, limit
+├── bt_controller.dart   # bluetooth classic spp, optimistic relay switching, timers, rules, logs
+├── home_screen.dart     # animated dashboard: connect, alert, temp, graph, controls, protection
+├── temp_chart.dart      # live 1-second temperature graph with dashed alert limit line
 ├── logs_screen.dart     # dedicated event log page with category filter chips
 ├── terminal_screen.dart # raw ascii console with quick commands and \n / \r\n toggle
-└── settings_screen.dart # demo mode, dark mode, °c/°f unit, haptics, auto-sync, pin map
+└── settings_screen.dart # demo mode, dark mode, °c/°f unit, haptics, pin map, clear logs
 ```
 
 ### Features
 - **Instant Relay Switching:** Optimistic UI updates with haptic feedback, stale-ACK protection, and automatic `STATUS?` resync if an ACK is missed — no sluggish or lagging toggles.
+- **Live Temperature Graph:** Real-time chart of the latest 45 one-second `TEMP:` readings with a dashed threshold line for the current alert limit.
+- **Overheat Protection:** Choose **Alert Only**, **Auto-Cool** (turns the power plug ON while hot and OFF once normal), or **Safety Cut** (cuts socket power immediately on overheat).
+- **Auto-Off Countdown Timers:** Set preset countdown timers (`10s`, `1m`, `5m`, `15m`, `30m`) on the Lamp or Power Plug cards.
 - **Filterable Event Logs:** Dedicated **Logs** tab recording timestamped Door (`OPEN`/`CLOSED`), Lamp, Plug, Alarm, and System events persisted locally via `shared_preferences`, with filter chips for each category.
-- **Settings & Demo Mode:** Dedicated **Settings** tab with **Demo Mode** (including Door toggle and Heat Spike test buttons), Dark Mode, `°C`/`°F` display toggle, Haptics, Auto-sync `STATUS?`, `CRLF` toggle, and TM4C123 pin map reference.
+- **Settings & Demo Mode:** Dedicated **Settings** tab with **Demo Mode** (simulates the board without hardware), Dark Mode, `°C`/`°F` unit toggle, Haptics, and a color-coded TM4C123 pin map reference.
 
 ### Build & Run
 ```bash
 cd mobile_app
 flutter pub get
-flutter build apk --debug
+flutter build apk --release
 ```
-Install the generated APK (`mobile_app/build/app/outputs/flutter-apk/app-debug.apk`) on an Android phone, pair with **HC-05** (PIN `1234`) in Android Bluetooth settings, then open **Home Control** and tap **Connect**.
+Install the generated APK (`mobile_app/build/app/outputs/flutter-apk/app-release.apk`) on an Android phone, pair with **HC-05** (PIN `1234`) in Android Bluetooth settings, then open **Home Control** and tap **Connect**.
 
 ---
 
