@@ -27,10 +27,11 @@ void UART1_Init(void)
     // 8n1 with fifos off so every byte triggers an interrupt
     UART1_LCRH_R = UART_LCRH_WLEN_8;
 
-    // pb0 is u1rx and pb1 is u1tx
+    // pb0 is u1rx (with pull-up) and pb1 is u1tx
     GPIO_PORTB_AFSEL_R |= 0x03;
     GPIO_PORTB_PCTL_R = (GPIO_PORTB_PCTL_R & 0xFFFFFF00UL) | 0x00000011UL;
     GPIO_PORTB_DEN_R |= 0x03;
+    GPIO_PORTB_PUR_R |= 0x01;
     GPIO_PORTB_AMSEL_R &= ~0x03;
 
     // enable uart1 rx interrupt in nvic irq 6
@@ -43,12 +44,19 @@ void UART1_Init(void)
 
 void UART1_Handler(void)
 {
+    uint32_t dr;
     uint8_t next;
     char c;
 
     while ((UART1_FR_R & UART_FR_RXFE) == 0)
     {
-        c = (char)(UART1_DR_R & 0xFF);
+        dr = UART1_DR_R;
+        // drop framing, parity, break, and overrun glitch bytes
+        if ((dr & 0x00000F00UL) != 0)
+        {
+            continue;
+        }
+        c = (char)(dr & 0xFF);
         next = (uint8_t)((rxHead + 1) % UART1_RX_BUFFER_SIZE);
         if (next != rxTail)
         {

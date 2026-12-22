@@ -1,16 +1,21 @@
 // bluetooth hc-05 line reader and sender
 #include "bluetooth.h"
 #include "uart1.h"
+#include "systick.h"
+
+#define BT_LINE_TIMEOUT_MS  100
 
 static char lineBuffer[BT_LINE_MAX];
 static uint8_t lineLength = 0;
 static uint8_t dropping = 0;
+static uint32_t lastByteMs = 0;
 
 void BT_Init(void)
 {
     UART1_Init();
     lineLength = 0;
     dropping = 0;
+    lastByteMs = 0;
 }
 
 void BT_SendLine(const char *text)
@@ -24,9 +29,17 @@ uint8_t BT_ReadLine(char *out)
     char c;
     uint8_t i;
 
+    // clear stale partial noise before a new command starts
+    if ((lineLength > 0 || dropping) && ((Millis() - lastByteMs) >= BT_LINE_TIMEOUT_MS))
+    {
+        lineLength = 0;
+        dropping = 0;
+    }
+
     while (UART1_IsDataAvailable())
     {
         c = UART1_ReadChar();
+        lastByteMs = Millis();
 
         if (c == '\r')
         {
@@ -35,7 +48,7 @@ uint8_t BT_ReadLine(char *out)
 
         if (c == '\n')
         {
-            if (dropping)
+            if (dropping || lineLength == 0)
             {
                 dropping = 0;
                 lineLength = 0;
@@ -48,6 +61,12 @@ uint8_t BT_ReadLine(char *out)
             out[lineLength] = '\0';
             lineLength = 0;
             return 1;
+        }
+
+        // ignore non-printable glitch bytes
+        if ((uint8_t)c < 0x20 || (uint8_t)c > 0x7E)
+        {
+            continue;
         }
 
         if (dropping)
