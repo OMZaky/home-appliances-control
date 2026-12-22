@@ -71,6 +71,7 @@ class BtController extends ChangeNotifier {
   final List<TerminalLine> terminalLines = [];
   String _rxBuffer = '';
   double _demoTemp = 26.4;
+  int _demoTicks = 0;
   bool _demoRising = true;
   bool _demoLamp = false;
   bool _demoPlug = false;
@@ -264,6 +265,7 @@ class BtController extends ChangeNotifier {
     connected = true;
     deviceName = 'Demo Board';
     _demoTemp = 26.4;
+    _demoTicks = 0;
     tempHistory.clear();
     _demoRising = true;
     _demoLamp = false;
@@ -276,9 +278,10 @@ class BtController extends ChangeNotifier {
     sendLine('STATUS?');
     _safeNotify();
 
-    // simulate 1-second lm35 sweep
+    // simulate 1-second lm35 sweep and door sensor changes every 10 s
     _demoTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!demoMode) return;
+      _demoTicks++;
       if (_demoRising) {
         _demoTemp += 0.6;
         if (_demoTemp >= 33.0) _demoRising = false;
@@ -287,6 +290,11 @@ class BtController extends ChangeNotifier {
         if (_demoTemp <= 25.0) _demoRising = true;
       }
       handleIncomingLine('TEMP:${_demoTemp.toStringAsFixed(1)}');
+
+      if (_demoTicks % 10 == 0) {
+        _demoDoor = _demoDoor == 'CLOSED' ? 'OPEN' : 'CLOSED';
+        handleIncomingLine('DOOR:$_demoDoor');
+      }
     });
   }
 
@@ -415,29 +423,6 @@ class BtController extends ChangeNotifier {
     plugTimerSecs = null;
     _addLog(LogCategory.plug, 'Plug timer cancelled', 'Manual control kept');
     _safeNotify();
-  }
-
-  // toggles door state when connected or in demo mode
-  void setDoor(bool open) {
-    if (!connected) return;
-    _buzz();
-    final nextDoor = open ? 'OPEN' : 'CLOSED';
-    _demoDoor = nextDoor;
-    if (demoMode) {
-      handleIncomingLine('DOOR:$nextDoor');
-    } else {
-      doorState = nextDoor;
-      _addLog(
-        LogCategory.door,
-        open ? 'Door opened' : 'Door closed',
-        'Toggled on app',
-      );
-      _safeNotify();
-    }
-  }
-
-  void toggleDoor() {
-    setDoor(doorState != 'OPEN');
   }
 
   void changeLimitStep(int delta) {

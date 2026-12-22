@@ -423,121 +423,108 @@ class HomeScreen extends StatelessWidget {
 
         const SizedBox(height: 12),
 
-        // animated door status card with styled timestamp
-        InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: ctrl.connected ? ctrl.toggleDoor : null,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 250),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
+        // read-only door status card updated by the board sensor
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: doorOpen
+                ? Colors.red.withValues(alpha: 0.10)
+                : doorClosed
+                    ? Colors.green.withValues(alpha: 0.10)
+                    : cs.surfaceContainerHighest.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
               color: doorOpen
-                  ? Colors.red.withValues(alpha: 0.10)
+                  ? Colors.red.withValues(alpha: 0.45)
                   : doorClosed
-                      ? Colors.green.withValues(alpha: 0.10)
-                      : cs.surfaceContainerHighest.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: doorOpen
-                    ? Colors.red.withValues(alpha: 0.45)
-                    : doorClosed
-                        ? Colors.green.withValues(alpha: 0.45)
-                        : cs.outlineVariant,
-              ),
+                      ? Colors.green.withValues(alpha: 0.45)
+                      : cs.outlineVariant,
             ),
-            child: Row(
-              children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
-                  child: CircleAvatar(
-                    key: ValueKey(ctrl.doorState),
-                    radius: 24,
-                    backgroundColor: doorOpen
-                        ? Colors.red.withValues(alpha: 0.18)
+          ),
+          child: Row(
+            children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
+                child: CircleAvatar(
+                  key: ValueKey(ctrl.doorState),
+                  radius: 24,
+                  backgroundColor: doorOpen
+                      ? Colors.red.withValues(alpha: 0.18)
+                      : doorClosed
+                          ? Colors.green.withValues(alpha: 0.18)
+                          : cs.surfaceContainerHighest,
+                  child: Icon(
+                    doorOpen
+                        ? Icons.meeting_room
                         : doorClosed
-                            ? Colors.green.withValues(alpha: 0.18)
-                            : cs.surfaceContainerHighest,
-                    child: Icon(
-                      doorOpen
-                          ? Icons.meeting_room
-                          : doorClosed
-                              ? Icons.door_front_door
-                              : Icons.help_outline,
-                      color: doorOpen ? Colors.red : doorClosed ? Colors.green : cs.onSurfaceVariant,
-                      size: 26,
-                    ),
+                            ? Icons.door_front_door
+                            : Icons.help_outline,
+                    color: doorOpen ? Colors.red : doorClosed ? Colors.green : cs.onSurfaceVariant,
+                    size: 26,
                   ),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Door Status',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: cs.surface.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
-                            'Door Status',
-                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: doorOpen
-                                  ? Colors.red
-                                  : doorClosed
-                                      ? Colors.green
-                                      : Colors.grey,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                          Icon(Icons.schedule, size: 13, color: cs.onSurfaceVariant),
+                          const SizedBox(width: 5),
+                          Flexible(
                             child: Text(
-                              ctrl.doorState,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 10,
+                              ctrl.lastDoorTimeNice ?? 'No door events yet',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurfaceVariant,
                               ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: cs.surface.withValues(alpha: 0.7),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.schedule, size: 13, color: cs.onSurfaceVariant),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                ctrl.lastDoorTimeNice ?? 'No door events yet',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(
+                  color: doorOpen
+                      ? Colors.red
+                      : doorClosed
+                          ? Colors.green
+                          : Colors.grey,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  ctrl.doorState,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
                   ),
                 ),
-                Switch(
-                  value: doorOpen,
-                  activeTrackColor: Colors.red,
-                  onChanged: ctrl.connected ? (v) => ctrl.setDoor(v) : null,
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
 
