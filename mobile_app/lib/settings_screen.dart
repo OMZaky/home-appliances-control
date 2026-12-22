@@ -154,6 +154,21 @@ class SettingsScreen extends StatelessWidget {
                 value: ctrl.hapticsEnabled,
                 onChanged: (v) => ctrl.setHapticsEnabled(v),
               ),
+              const Divider(height: 1, indent: 68),
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                secondary: const _IconBadge(
+                  icon: Icons.notifications_active_rounded,
+                  color: Colors.redAccent,
+                ),
+                title: const Text(
+                  'Notifications',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                ),
+                subtitle: const Text('Alert on high temp and door opened', style: TextStyle(fontSize: 12)),
+                value: ctrl.notificationsEnabled,
+                onChanged: (v) => ctrl.setNotificationsEnabled(v),
+              ),
             ],
           ),
         ),

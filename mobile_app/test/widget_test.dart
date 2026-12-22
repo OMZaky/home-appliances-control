@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:home_appliances_app/app_log.dart';
@@ -112,6 +113,48 @@ void main() {
     await ctrl.setDarkMode(true);
     expect(ctrl.darkMode, true);
 
+    ctrl.dispose();
+  });
+
+  test('notifications fire on temp alarm and door open unless disabled', () async {
+    SharedPreferences.setMockInitialValues({});
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('home_control/notify');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+
+    final ctrl = BtController();
+    await ctrl.toggleDemoMode(true);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    ctrl.handleIncomingLine('ALARM:1');
+    ctrl.handleIncomingLine('DOOR:OPEN');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(calls.length, 2);
+    expect(calls[0].method, 'show');
+    expect((calls[0].arguments as Map)['id'], 1);
+    expect((calls[0].arguments as Map)['title'], 'High Temperature Alert');
+    expect((calls[1].arguments as Map)['id'], 2);
+    expect((calls[1].arguments as Map)['title'], 'Door Opened');
+
+    // repeated open status should not spam duplicate alert
+    ctrl.handleIncomingLine('DOOR:OPEN');
+    expect(calls.length, 2);
+
+    // disabling notifications suppresses alerts
+    await ctrl.setNotificationsEnabled(false);
+    ctrl.handleIncomingLine('DOOR:CLOSED');
+    ctrl.handleIncomingLine('DOOR:OPEN');
+    ctrl.handleIncomingLine('ALARM:0');
+    ctrl.handleIncomingLine('ALARM:1');
+    expect(calls.length, 2);
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
     ctrl.dispose();
   });
 

@@ -25,6 +25,8 @@ class BtController extends ChangeNotifier {
   static const String _hapticKey = 'set_haptics';
   static const String _crlfKey = 'set_crlf';
   static const String _ruleKey = 'set_temp_auto_rule';
+  static const String _notifyKey = 'set_notifications';
+  static const MethodChannel _notifyChannel = MethodChannel('home_control/notify');
 
   final FlutterBlueClassic _bt = FlutterBlueClassic();
   BluetoothConnection? _conn;
@@ -65,6 +67,7 @@ class BtController extends ChangeNotifier {
   bool darkMode = false;
   bool useFahrenheit = false;
   bool hapticsEnabled = true;
+  bool notificationsEnabled = true;
   bool useCrLf = false;
 
   final List<AppLogEntry> logs = [];
@@ -188,6 +191,7 @@ class BtController extends ChangeNotifier {
       Permission.bluetoothConnect,
       Permission.bluetoothScan,
       Permission.locationWhenInUse,
+      Permission.notification,
     ].request();
     final btOk = statuses[Permission.bluetoothConnect]?.isGranted ?? false;
     final legacyOk = statuses[Permission.locationWhenInUse]?.isGranted ?? false;
@@ -491,6 +495,18 @@ class BtController extends ChangeNotifier {
     await prefs.setBool(_hapticKey, value);
   }
 
+  Future<void> setNotificationsEnabled(bool value) async {
+    notificationsEnabled = value;
+    if (value) {
+      try {
+        await Permission.notification.request();
+      } catch (_) {}
+    }
+    _safeNotify();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_notifyKey, value);
+  }
+
   Future<void> setUseCrLf(bool value) async {
     useCrLf = value;
     _safeNotify();
@@ -559,12 +575,16 @@ class BtController extends ChangeNotifier {
     } else if (line == 'DOOR:OPEN' || line == 'DOOR:CLOSED') {
       final nextDoor = line.substring(5);
       final hasDoorEntry = logs.any((e) => e.category == LogCategory.door);
+      final wasOpen = doorState == 'OPEN';
       if (doorState != nextDoor || !hasDoorEntry) {
         _addLog(
           LogCategory.door,
           nextDoor == 'OPEN' ? 'Door opened' : 'Door closed',
           'State changed to $nextDoor',
         );
+      }
+      if (nextDoor == 'OPEN' && !wasOpen) {
+        _sendNotification(2, 'Door Opened', 'Door was opened (${formatNiceTime(_formatNow())})');
       }
       doorState = nextDoor;
     } else if (line == 'ALARM:1' || line == 'ALARM:0') {
@@ -608,7 +628,13 @@ class BtController extends ChangeNotifier {
       _addTerminal(active ? 'ALARM:1' : 'ALARM:0', false);
     }
     if (alarmOn != active) {
-      if (active) _buzz();
+      if (active) {
+        _buzz();
+        final alertBody = tempC == null
+            ? 'Room temperature exceeded $tempLimit °C'
+            : 'Room reached ${formatTemp(tempC!)} (limit $tempLimit °C)';
+        _sendNotification(1, 'High Temperature Alert', alertBody);
+      }
       final tText = tempC == null ? '--' : '${tempC!.toStringAsFixed(1)} °C';
       _addLog(
         LogCategory.alarm,
@@ -676,6 +702,17 @@ class BtController extends ChangeNotifier {
     }
   }
 
+  Future<void> _sendNotification(int id, String title, String body) async {
+    if (!notificationsEnabled) return;
+    try {
+      await _notifyChannel.invokeMethod<void>('show', {
+        'id': id,
+        'title': title,
+        'body': body,
+      });
+    } catch (_) {}
+  }
+
   void _addTerminal(String text, bool isOutgoing) {
     terminalLines.add(TerminalLine(text, isOutgoing));
     if (terminalLines.length > 200) {
@@ -712,6 +749,7 @@ class BtController extends ChangeNotifier {
     darkMode = prefs.getBool(_darkKey) ?? false;
     useFahrenheit = prefs.getBool(_fahrKey) ?? false;
     hapticsEnabled = prefs.getBool(_hapticKey) ?? true;
+    notificationsEnabled = prefs.getBool(_notifyKey) ?? true;
     useCrLf = prefs.getBool(_crlfKey) ?? false;
     final rawRule = prefs.getString(_ruleKey) ?? TempAutoRule.none.name;
     tempAutoRule = TempAutoRule.values.firstWhere(
